@@ -1,0 +1,14 @@
+body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 16px; background: #f4f4f4; color: #111; }
+h1 { font-size: 18px; margin: 0 0 12px; }
+#status { margin: 8px 0; line-height: 1.5; }
+#status.error { color: #b00020; }
+#boxes { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+#boxes span { width: 28px; height: 28px; line-height: 28px; text-align: center; border: 1px solid #888; border-radius: 4px; background: #fff; font-size: 13px; }
+#boxes span.have { background: #111; color: #fff; border-color: #111; }
+#result img { width: 100%; max-width: 816px; image-rendering: pixelated; border: 1px solid #888; background: #fff; display: block; }
+button { font-size: 16px; padding: 8px 14px; margin: 4px 8px 4px 0; border-radius: 6px; border: 1px solid #888; background: #fff; color: #111; }
+button.main { font-size: 18px; padding: 12px 20px; background: #111; color: #fff; border-color: #111; }
+#camera { position: relative; width: 100%; max-width: 640px; margin-top: 8px; }
+#camera video { width: 100%; display: block; border-radius: 6px; background: #000; }
+#count { position: absolute; left: 8px; top: 8px; padding: 4px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 20px; font-weight: bold; }
+.hidden { display: none !important; }

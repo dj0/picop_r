@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 読み込んでよい場所を、このサイトと jsQR の CDN だけにする。絵のデータはどこにも送らない (connect-src 'none') -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; manifest-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PICO RECEIVER">
+<title>PICOPAINT RECEIVER</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>PICOPAINT RECEIVER</h1>
+<div id="status">PICO で赤ボタンを押して QR コードを出してください。</div>
+<div id="boxes"></div>
+<div id="scanner" class="hidden">
+  <button id="scanStart" class="main">カメラで受信</button>
+  <div id="camera" class="hidden">
+    <video id="video" playsinline muted autoplay></video>
+    <div id="count"></div>
+  </div>
+  <button id="scanStop" class="hidden">止める</button>
+</div>
+<div id="result" class="hidden">
+  <img id="picture" alt="PICOPAINT の絵">
+  <button id="share" class="hidden">共有</button>
+  <button id="scale">画像サイズ2倍</button>
+</div>
+<button id="forget" class="hidden">受け取った分を消す</button>
+
+<script src="picopaint.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
