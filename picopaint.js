@@ -2,21 +2,24 @@
 //
 // QR コード 1 枚の文字列: <受信ページの URL>#<base64url (パディングなし)>
 // base64url を戻したバイト列:
-//   [0] 形式 (1)  [1] 何枚目 (0 から)  [2] 全部で何枚  [3..4] ID (圧縮データ全体の CRC-16)
+//   [0] 形式 (1 か 2)  [1] 何枚目 (0 から)  [2] 全部で何枚  [3..4] ID (圧縮データ全体の CRC-16)
 //   [5..] 圧縮データの一部
-// 全部の断片を順につなぐと raw deflate (固定ハフマン) のデータになる。
-// 展開すると [幅 上位, 幅 下位, 高さ 上位, 高さ 下位] + 1 行ずつの 1bpp (bit7 が左、1 が黒)。
+// 全部の断片を順につなぐと raw deflate (固定ハフマン) のデータになる。展開すると:
+//   形式 2 (16 色): [幅 上位, 幅 下位, 高さ 上位, 高さ 下位] + 16 色 (各 2 バイト、上位から。メガドライブの
+//                   色の形式 0000BBB0GGG0RRR0) + 1 行ずつの 4bpp (上位 4 ビットが左の点、値は色の番号)
+//   形式 1 (白黒、最初の版): [幅, 高さ] + 1 行ずつの 1bpp (bit7 が左、1 が黒)
 
 (function (root) {
   "use strict";
 
-  const FORMAT = 1;
+  const FORMATS = [1, 2];
   const HEADER = 5;
+  const PALETTE_BYTES = 16 * 2;
   // 細工した URL で大きなデータを展開させられないように、絵の大きさに上限を設ける
-  // (PICO PAINT の絵は 272 x 184)
+  // (PICO PAINT の絵は 320 x 224)
   const MAX_W = 320;
   const MAX_H = 224;
-  const MAX_OUT = 4 + (MAX_W >> 3) * MAX_H;
+  const MAX_OUT = 4 + PALETTE_BYTES + (MAX_W >> 1) * MAX_H;
   const MAX_TEXT = 4096; // QR コード 1 枚の文字数の上限 (バージョン 40 でも 2953 バイト)
 
   function b64urlDecode(s) {
@@ -53,11 +56,11 @@
     const i = text.indexOf("#");
     const raw = b64urlDecode(i >= 0 ? text.slice(i + 1) : text);
     if (raw.length < HEADER) throw new Error("短すぎる");
-    if (raw[0] !== FORMAT) throw new Error("知らない形式: " + raw[0]);
+    if (!FORMATS.includes(raw[0])) throw new Error("知らない形式: " + raw[0]);
     const index = raw[1];
     const count = raw[2];
     if (count === 0 || index >= count) throw new Error("番号がおかしい");
-    return { index, count, id: (raw[3] << 8) | raw[4], data: raw.slice(HEADER) };
+    return { format: raw[0], index, count, id: (raw[3] << 8) | raw[4], data: raw.slice(HEADER) };
   }
 
   // raw deflate の展開。PICO が出すのは固定ハフマンだけだが、無圧縮ブロックも読める
@@ -138,8 +141,17 @@
     return new Uint8Array(out);
   }
 
-  // 断片の集まり ({index: Uint8Array}) -> {width, height, rows, stride, compressed}
-  function assemble(parts, count, id) {
+  // メガドライブの色 (0000BBB0GGG0RRR0) -> [r, g, b] (0-255)
+  function vdpColor(c) {
+    const v = (n) => Math.round((((c >> n) & 0xe) >> 1) * 255 / 7);
+    return [v(0), v(4), v(8)];
+  }
+
+  // 断片の集まり ({index: Uint8Array}) -> 絵
+  // {format, width, height, compressed, pixel(x, y) -> [r, g, b]}
+  // 形式 1 は {stride, rows} (1bpp)、形式 2 は {stride, rows (4bpp), palette} も持つ
+  function assemble(parts, count, id, format) {
+    format = format || 1;
     const chunks = [];
     let total = 0;
     for (let i = 0; i < count; i++) {
@@ -159,19 +171,37 @@
     const width = (data[0] << 8) | data[1];
     const height = (data[2] << 8) | data[3];
     if (width === 0 || height === 0 || width > MAX_W || height > MAX_H) throw new Error("絵の大きさがおかしい");
-    const stride = (width + 7) >> 3;
-    if (data.length !== 4 + stride * height) throw new Error("大きさが合わない");
-    return { width, height, stride, rows: data.subarray(4), compressed: total };
+    if (format === 1) {
+      const stride = (width + 7) >> 3;
+      if (data.length !== 4 + stride * height) throw new Error("大きさが合わない");
+      const rows = data.subarray(4);
+      const pixel = (x, y) => ((rows[y * stride + (x >> 3)] >> (7 - (x & 7))) & 1 ? [0, 0, 0] : [255, 255, 255]);
+      return { format, width, height, stride, rows, compressed: total, pixel };
+    }
+    const stride = (width + 1) >> 1;
+    if (data.length !== 4 + PALETTE_BYTES + stride * height) throw new Error("大きさが合わない");
+    const palette = [];
+    for (let i = 0; i < 16; i++) palette.push(vdpColor((data[4 + i * 2] << 8) | data[5 + i * 2]));
+    const rows = data.subarray(4 + PALETTE_BYTES);
+    const index = (x, y) => (x & 1 ? rows[y * stride + (x >> 1)] & 15 : rows[y * stride + (x >> 1)] >> 4);
+    const pixel = (x, y) => palette[index(x, y)];
+    return { format, width, height, stride, rows, palette, compressed: total, pixel, index };
   }
 
   // # の後ろの文字列の集まり ({index: 文字列}) から組み立てる (受信ページが貯めている形)
   function assembleFragments(frags, count, id) {
     const parts = {};
-    for (const i in frags) parts[i] = parseFrame(frags[i]).data;
-    return assemble(parts, count, id);
+    let format = 0;
+    for (const i in frags) {
+      const f = parseFrame(frags[i]);
+      if (format && f.format !== format) throw new Error("形式の違う QR コードが混ざっている");
+      format = f.format;
+      parts[i] = f.data;
+    }
+    return assemble(parts, count, id, format);
   }
 
-  const api = { b64urlDecode, crc16, parseFrame, inflateRaw, assemble, assembleFragments };
+  const api = { b64urlDecode, crc16, parseFrame, inflateRaw, assemble, assembleFragments, vdpColor };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.PicoPaint = api;
 })(typeof self !== "undefined" ? self : this);

@@ -131,13 +131,13 @@ function showPicture(pic) {
   const img = ctx.createImageData(c.width, c.height);
   const d = img.data;
   for (let y = 0; y < c.height; y++) {
-    const row = Math.floor(y / scale) * pic.stride;
+    const py = Math.floor(y / scale);
     for (let x = 0; x < c.width; x++) {
-      const px = Math.floor(x / scale);
-      const ink = (pic.rows[row + (px >> 3)] >> (7 - (px & 7))) & 1;
+      const rgb = pic.pixel(Math.floor(x / scale), py);
       const o = (y * c.width + x) * 4;
-      const v = ink ? 0 : 255;
-      d[o] = d[o + 1] = d[o + 2] = v;
+      d[o] = rgb[0];
+      d[o + 1] = rgb[1];
+      d[o + 2] = rgb[2];
       d[o + 3] = 255;
     }
   }
